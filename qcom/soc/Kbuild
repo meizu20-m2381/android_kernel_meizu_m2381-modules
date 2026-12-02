@@ -53,3 +53,6 @@ obj-y += usb_typec_mux/
 obj-y += usb_typec_ucsi/
 obj-y += virt_gunyah_kalama/
 obj-y += soc_qcom_mem_buf/
+obj-y += dma-buf_heaps/
+obj-y += pci_controller/
+obj-y += usb_gadget_function/
