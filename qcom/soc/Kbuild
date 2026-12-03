@@ -42,7 +42,6 @@ obj-y += soc_qcom/
 obj-y += soc_qcom_dcvs/
 obj-y += soc_qcom_memshare/
 obj-y += soc_qcom_sps/
-obj-y += sound_usb_qcom/
 obj-y += spi/
 obj-y += spmi/
 obj-y += thermal_qcom/
@@ -55,4 +54,7 @@ obj-y += virt_gunyah_kalama/
 obj-y += soc_qcom_mem_buf/
 obj-y += dma-buf_heaps/
 obj-y += pci_controller/
-obj-y += usb_gadget_function/
+
+ifneq ($(M2381_DEFER_USB_CLIENTS),1)
+obj-y += sound_usb_qcom/ usb_gadget_function/
+endif

@@ -90,49 +90,18 @@ static bool dynamic_pool_count_below_lowmark(struct dynamic_page_pool *pool)
 	return atomic_read(&pool->count) < get_dynamic_pool_lowmark(pool);
 }
 
-/* Based on zone_watermark_ok_safe from mm/page_alloc.c since it is not exported. */
-static bool dynamic_pool_zone_watermark_ok_safe(struct zone *z, unsigned int order,
-						unsigned long mark, int highest_zoneidx)
-{
-	long free_pages = zone_page_state(z, NR_FREE_PAGES);
-
-	if (z->percpu_drift_mark && free_pages < z->percpu_drift_mark)
-		free_pages = zone_page_state_snapshot(z, NR_FREE_PAGES);
-
-	return __zone_watermark_ok(z, order, mark, highest_zoneidx, 0, free_pages);
-}
-
-/* do a simple check to see if we are in any low memory situation */
+/* Check available memory before filling the pool from a vendor module. */
 static bool dynamic_pool_refill_ok(struct dynamic_page_pool *pool)
 {
-	struct zone *zone;
-	int i, mark;
-	enum zone_type classzone_idx = gfp_zone(pool->gfp_mask);
-	s64 delta;
+	ktime_t now = ktime_get();
 
-	/* check if we are within the refill defer window */
-	delta = ktime_ms_delta(ktime_get(), pool->last_low_watermark_ktime);
-	if (delta < DYNAMIC_POOL_REFILL_DEFER_WINDOW_MS)
+	if (ktime_ms_delta(now, pool->last_low_watermark_ktime) <
+	    DYNAMIC_POOL_REFILL_DEFER_WINDOW_MS)
 		return false;
 
-	/*
-	 * make sure that if we allocate a pool->order page from buddy,
-	 * we don't put the zone watermarks below the high threshold.
-	 * This makes sure there's no unwanted repetitive refilling and
-	 * reclaiming of buddy pages on the pool.
-	 */
-	for (i = classzone_idx; i >= 0; i--) {
-		zone = &NODE_DATA(numa_node_id())->node_zones[i];
-
-		if (!strcmp(zone->name, "DMA32"))
-			continue;
-
-		mark = high_wmark_pages(zone);
-		mark += 1 << pool->order;
-		if (!dynamic_pool_zone_watermark_ok_safe(zone, pool->order, mark, classzone_idx)) {
-			pool->last_low_watermark_ktime = ktime_get();
-			return false;
-		}
+	if (si_mem_available() <= (1UL << pool->order) + 4096) {
+		pool->last_low_watermark_ktime = now;
+		return false;
 	}
 
 	return true;
