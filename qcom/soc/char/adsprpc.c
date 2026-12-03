@@ -8504,6 +8504,72 @@ EXPORT_SYMBOL(fastrpc_driver_invoke);
 
 static struct device *fastrpc_bus;
 
+/*
+ * The official GKI image marks __root_device_register() and
+ * root_device_unregister() with KSYM_FLAG_PROTECTED, so an unsigned vendor
+ * module cannot import them (kernel/module/main.c: fsa.is_protected &&
+ * !mod->sig_ok -> -EACCES).  Reimplement the same semantics here on top of
+ * device_register()/put_device(), which are only GPL-only.  Allocation,
+ * release callback and the owner "module" symlink mirror __root_device_register
+ * in drivers/base/core.c.
+ */
+struct m2381_root_device {
+	struct device dev;
+	struct module *owner;
+};
+
+static void m2381_root_device_release(struct device *dev)
+{
+	kfree(container_of(dev, struct m2381_root_device, dev));
+}
+
+static struct device *m2381_root_device_register(const char *name)
+{
+	struct m2381_root_device *root;
+	int err;
+
+	root = kzalloc(sizeof(*root), GFP_KERNEL);
+	if (!root)
+		return ERR_PTR(-ENOMEM);
+
+	err = dev_set_name(&root->dev, "%s", name);
+	if (err) {
+		kfree(root);
+		return ERR_PTR(err);
+	}
+	root->dev.release = m2381_root_device_release;
+
+	err = device_register(&root->dev);
+	if (err) {
+		put_device(&root->dev);
+		return ERR_PTR(err);
+	}
+
+	if (THIS_MODULE) {
+		err = sysfs_create_link(&root->dev.kobj,
+					&THIS_MODULE->mkobj.kobj, "module");
+		if (err) {
+			device_unregister(&root->dev);
+			return ERR_PTR(err);
+		}
+		root->owner = THIS_MODULE;
+	}
+
+	return &root->dev;
+}
+
+static void m2381_root_device_unregister(struct device *dev)
+{
+	struct m2381_root_device *root;
+
+	if (!dev || IS_ERR(dev))
+		return;
+	root = container_of(dev, struct m2381_root_device, dev);
+	if (root->owner)
+		sysfs_remove_link(&root->dev.kobj, "module");
+	device_unregister(dev);
+}
+
 static int fastrpc_bus_match(struct device *dev, const struct device_driver *driver)
 {
 	struct fastrpc_driver *frpc_driver = to_fastrpc_driver(driver);
@@ -8688,7 +8754,7 @@ static int __init fastrpc_device_init(void)
 			err);
 		goto bus_register_bail;
 	}
-	fastrpc_bus = root_device_register("fastrpc");
+	fastrpc_bus = m2381_root_device_register("fastrpc");
 	if (IS_ERR(fastrpc_bus)) {
 		err = PTR_ERR(fastrpc_bus);
 		ADSPRPC_ERR("fastrpc bus device register failed with err %d\n",
@@ -8822,7 +8888,7 @@ cdev_init_bail:
 alloc_chrdev_bail:
 	platform_driver_unregister(&fastrpc_driver);
 register_bail:
-	root_device_unregister(fastrpc_bus);
+	m2381_root_device_unregister(fastrpc_bus);
 bus_device_register_bail:
 	bus_unregister(&fastrpc_bus_type);
 bus_register_bail:
@@ -8873,7 +8939,7 @@ static void __exit fastrpc_device_exit(void)
 	cdev_del(&me->cdev);
 	unregister_chrdev_region(me->dev_no, NUM_CHANNELS);
 	if (me->fastrpc_bus_register) {
-		root_device_unregister(fastrpc_bus);
+		m2381_root_device_unregister(fastrpc_bus);
 		bus_unregister(&fastrpc_bus_type);
 	}
 	kfree(me->gidlist.gids);
