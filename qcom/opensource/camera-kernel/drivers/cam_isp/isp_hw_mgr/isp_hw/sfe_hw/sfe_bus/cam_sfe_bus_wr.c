@@ -2975,8 +2975,8 @@ static int cam_sfe_bus_wr_update_stripe_cfg(void *priv, void *cmd_args,
 	struct cam_isp_hw_dual_isp_update_args    *stripe_args;
 	struct cam_sfe_bus_wr_out_data            *sfe_out_data = NULL;
 	struct cam_sfe_bus_wr_wm_resource_data    *wm_data = NULL;
-	struct cam_isp_dual_stripe_config         *stripe_config;
-	uint32_t outport_id, ports_plane_idx, i;
+	const struct cam_isp_dual_stripe_config         *stripe_config;
+	uint32_t i;
 
 	bus_priv = (struct cam_sfe_bus_wr_priv  *) priv;
 	stripe_args = (struct cam_isp_hw_dual_isp_update_args *)cmd_args;
@@ -2989,18 +2989,16 @@ static int cam_sfe_bus_wr_update_stripe_cfg(void *priv, void *cmd_args,
 		return -EINVAL;
 	}
 
-	outport_id = stripe_args->res->res_id & 0xFF;
 	if (stripe_args->res->res_id < CAM_ISP_SFE_OUT_RES_BASE ||
 		stripe_args->res->res_id >= bus_priv->max_out_res)
 		return 0;
 
-	ports_plane_idx = (stripe_args->split_id *
-	(stripe_args->dual_cfg->num_ports * CAM_PACKET_MAX_PLANES)) +
-	(outport_id * CAM_PACKET_MAX_PLANES);
+	if (sfe_out_data->num_wm > stripe_args->num_stripes)
+		return -EINVAL;
+
 	for (i = 0; i < sfe_out_data->num_wm; i++) {
 		wm_data = sfe_out_data->wm_res[i].res_priv;
-		stripe_config = (struct cam_isp_dual_stripe_config  *)
-			&stripe_args->dual_cfg->stripes[ports_plane_idx + i];
+		stripe_config = &stripe_args->stripes[i];
 		wm_data->width = stripe_config->width;
 
 		/*
