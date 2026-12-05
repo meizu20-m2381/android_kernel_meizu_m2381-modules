@@ -4,6 +4,7 @@
 #include <linux/mempool.h>
 #include <linux/mm.h>
 #include <linux/of.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 #include <linux/workqueue.h>
 #include <dt-bindings/firmware/qcom,scm.h>
@@ -105,7 +106,9 @@ static void kalama_pt_free(void *cookie, void *addr, size_t size)
 int kalama_pt_init(struct arm_smmu_domain *d, struct device *dev, struct io_pgtable_cfg *cfg)
 {
 	struct kalama_pt_pool *pool = d->secure_pt;
-	u32 vmid;
+	u32 vmid, aperture[2];
+	unsigned int reserve = 4;
+	u64 last;
 	int ret;
 
 	if (!of_property_present(dev->of_node, "qcom,iommu-vmid"))
@@ -124,8 +127,18 @@ int kalama_pt_init(struct arm_smmu_domain *d, struct device *dev, struct io_pgta
 		spin_lock_init(&pool->lock);
 		INIT_LIST_HEAD(&pool->retired);
 		INIT_WORK(&pool->release, kalama_pt_reclaim);
-		/* A splitting unmap may need a table in atomic context. */
-		ret = mempool_init(&pool->pages, 4, kalama_pt_new, kalama_pt_retire, pool);
+		/* Atomic DMA maps and splitting unmaps cannot share new pages. */
+		if (PAGE_SIZE == SZ_4K && vmid == QCOM_SCM_VMID_CP_NON_PIXEL &&
+		    of_device_is_compatible(dev->of_node, "qcom,msm-cvp,context-bank") &&
+		    !of_property_read_u32_array(dev->of_node,
+					       "qcom,iommu-dma-addr-pool", aperture, 2) &&
+		    aperture[1]) {
+			last = (u64)aperture[0] + aperture[1] - 1;
+			if (last <= U32_MAX)
+				/* One leaf table per 2 MiB, plus upper levels. */
+				reserve += last / SZ_2M - aperture[0] / SZ_2M + 1;
+		}
+		ret = mempool_init(&pool->pages, reserve, kalama_pt_new, kalama_pt_retire, pool);
 		if (ret) {
 			flush_work(&pool->release);
 			kfree(pool);
