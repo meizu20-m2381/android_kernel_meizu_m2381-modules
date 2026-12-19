@@ -57,10 +57,12 @@ static int get_poll_flags(struct msm_vidc_inst *inst, u32 port)
 	}
 	q = inst->bufq[port].vb2q;
 
+	if (!q)
+		return poll;
+
 	spin_lock_irqsave(&q->done_lock, flags);
-	if (!list_empty(&q->done_list))
-		vb = list_first_entry(&q->done_list, struct vb2_buffer,
-							  done_entry);
+	vb = list_first_entry_or_null(&q->done_list, struct vb2_buffer,
+				      done_entry);
 	if (vb && (vb->state == VB2_BUF_STATE_DONE ||
 			   vb->state == VB2_BUF_STATE_ERROR)) {
 		if (port == OUTPUT_PORT || port == OUTPUT_META_PORT)
