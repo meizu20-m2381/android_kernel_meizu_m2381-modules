@@ -4871,3 +4871,11 @@ OBJS_DIRS += $(dir $(OBJS)) \
 CLEAN_DIRS := $(addsuffix *.o,$(sort $(OBJS_DIRS))) \
 	      $(addsuffix .*.o.cmd,$(sort $(OBJS_DIRS)))
 clean-files := $(CLEAN_DIRS)
+
+# kiwi_v2 is a very large driver; omit DWARF by default to keep kiwi_v2.ko small.
+# Keep DWARF for wlan_hdd_cfg80211.o so pahole can still inspect struct
+# cfg80211_ops and struct wiphy (target CFLAGS are appended after ccflags-y).
+ifeq ($(WLAN_PROFILE),kiwi_v2)
+ccflags-y += -g0
+CFLAGS_core/hdd/src/wlan_hdd_cfg80211.o += -g
+endif
