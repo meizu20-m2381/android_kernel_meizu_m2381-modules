@@ -364,14 +364,16 @@ static int cvp_create_pkt_cmd_session_send(
 
 	def_idx = get_pkt_index(ptr);
 	if (def_idx < 0) {
-		memcpy(out_pkt, in_pkt, ptr->size);
+		if (out_pkt != in_pkt)
+			memcpy(out_pkt, in_pkt, ptr->size);
 		return 0;
 	}
 
 	if (cvp_hfi_defs[def_idx].type != ptr->packet_type)
 		goto error_hfi_packet;
 
-	memcpy(out_pkt, in_pkt, ptr->size);
+	if (out_pkt != in_pkt)
+		memcpy(out_pkt, in_pkt, ptr->size);
 
 	return 0;
 

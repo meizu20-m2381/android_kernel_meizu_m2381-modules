@@ -2499,7 +2499,6 @@ static int iris_hfi_session_send(void *sess,
 		struct eva_kmd_hfi_packet *in_pkt)
 {
 	int rc = 0;
-	struct eva_kmd_hfi_packet pkt;
 	struct cvp_hal_session *session = sess;
 	struct iris_hfi_device *device;
 
@@ -2507,6 +2506,8 @@ static int iris_hfi_session_send(void *sess,
 		dprintk(CVP_ERR, "invalid session");
 		return -ENODEV;
 	}
+	if (!in_pkt)
+		return -EINVAL;
 
 	device = session->device;
 	mutex_lock(&device->lock);
@@ -2515,15 +2516,16 @@ static int iris_hfi_session_send(void *sess,
 		rc = -ECONNRESET;
 		goto err_send_pkt;
 	}
+	/* in_pkt is a private kernel buffer: packetize it in place. */
 	rc = call_hfi_pkt_op(device, session_send,
-			&pkt, session, in_pkt);
+			in_pkt, session, in_pkt);
 	if (rc) {
 		dprintk(CVP_ERR,
 				"failed to create pkt\n");
 		goto err_send_pkt;
 	}
 
-	if (__iface_cmdq_write(session->device, &pkt))
+	if (__iface_cmdq_write(session->device, in_pkt))
 		rc = -ENOTEMPTY;
 
 err_send_pkt:
