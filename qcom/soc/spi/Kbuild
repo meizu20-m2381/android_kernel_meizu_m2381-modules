@@ -1,3 +1,5 @@
 ccflags-y := -I$(src) -I$(srctree)/drivers/spi -Wno-unused-function -Wno-unused-variable -Wno-format
+ifneq ($(CONFIG_SPI_QCOM_GENI),y)
 obj-m += spi-geni-qcom.o
+endif
 ccflags-y += -include $(src)/../soc_config.h

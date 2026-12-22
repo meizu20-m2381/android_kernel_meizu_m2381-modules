@@ -1,3 +1,5 @@
 ccflags-y := -I$(src) -I$(srctree)/drivers/i2c/busses -Wno-unused-function -Wno-unused-variable -Wno-format
+ifneq ($(CONFIG_I2C_QCOM_GENI),y)
 obj-m += i2c-qcom-geni.o
+endif
 ccflags-y += -include $(src)/../soc_config.h
