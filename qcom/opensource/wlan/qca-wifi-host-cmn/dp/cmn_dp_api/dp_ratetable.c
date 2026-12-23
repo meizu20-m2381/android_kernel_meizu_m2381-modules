@@ -98,7 +98,7 @@ enum DP_CMN_RATECODE_PREAM_TYPE {
  * @dot11rate : Value that goes into supported rates info element of MLME
  * @ratecode : rate that goes into hw descriptors
  */
-const struct DP_CMN_RATE_TABLE {
+struct DP_CMN_RATE_TABLE {
 	struct {
 #ifdef WLAN_FEATURE_11BE
 		uint64_t validmodemask;
@@ -114,7 +114,7 @@ const struct DP_CMN_RATE_TABLE {
 		uint32_t userratekbps;
 		uint16_t ratecode;
 	} info[DP_RATE_TABLE_SIZE];
-} DP_CMN_RATE_TABLE;
+};
 
 /*Use the highest bit to indicate the invalid bcc rates accorss
  *different PHYMODE

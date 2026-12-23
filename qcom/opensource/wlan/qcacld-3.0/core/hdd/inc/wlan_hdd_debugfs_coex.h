@@ -19,7 +19,7 @@
 #ifndef _WLAN_HDD_DEBUGFS_COEX_H
 #define _WLAN_HDD_DEBUGFS_COEX_H
 
-#ifdef WLAN_MWS_INFO_DEBUGFS
+#if defined(WLAN_MWS_INFO_DEBUGFS) && defined(WLAN_DEBUGFS)
 /**
  * hdd_debugfs_mws_coex_info_init() - MWS coex initialization
  * @hdd_ctx: Pointer to the hdd_ctx

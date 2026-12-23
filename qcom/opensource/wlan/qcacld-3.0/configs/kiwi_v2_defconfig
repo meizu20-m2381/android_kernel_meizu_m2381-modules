@@ -133,3 +133,13 @@ CONFIG_TSOSEG_DEBUG := n
 CONFIG_TSO_DEBUG_LOG_ENABLE := n
 CONFIG_REGISTER_OP_DEBUG := n
 CONFIG_WLAN_DEBUG_CRASH_INJECT := n
+
+# --- kiwi_v2 size optimization: second batch, diagnostics/factory-test only ---
+# Only debug, tracing and factory-test interfaces are disabled; station/AP/P2P
+# connection and data paths are untouched.
+CONFIG_WLAN_DEBUGFS := n
+CONFIG_QCA_WIFI_FTM := n
+CONFIG_LINUX_QCMBR := n
+CONFIG_WLAN_FEATURE_DISA := n
+CONFIG_WLAN_HANG_EVENT := n
+CONFIG_DP_TRACE := n
