@@ -677,17 +677,28 @@ static void rpmh_regulator_aggregate_requests(struct rpmh_aggr_vreg *aggr_vreg,
 	 * Perform max aggregration of each register value across all regulators
 	 * which use this RPMh resource.
 	 */
+	bool arc_mask_disabled = (aggr_vreg->regulator_type == RPMH_REGULATOR_TYPE_ARC) &&
+				 (aggr_vreg->level[0] == RPMH_REGULATOR_LEVEL_OFF);
+
 	for (i = 0; i < aggr_vreg->vreg_count; i++) {
+		bool arc_disabled = arc_mask_disabled &&
+			(!(aggr_vreg->vreg[i].req.valid & BIT(RPMH_REGULATOR_REG_ARC_PSEUDO_ENABLE)) ||
+			 !aggr_vreg->vreg[i].req.reg[RPMH_REGULATOR_REG_ARC_PSEUDO_ENABLE]);
+
 		if (aggr_vreg->vreg[i].set_active) {
-			for (j = 0; j < max_reg_index; j++)
-				req_active->reg[j] = max(req_active->reg[j],
-						aggr_vreg->vreg[i].req.reg[j]);
+			for (j = 0; j < max_reg_index; j++) {
+				u32 val = (arc_disabled && j == RPMH_REGULATOR_REG_ARC_LEVEL) ?
+					  0 : aggr_vreg->vreg[i].req.reg[j];
+				req_active->reg[j] = max(req_active->reg[j], val);
+			}
 			req_active->valid |= aggr_vreg->vreg[i].req.valid;
 		}
 		if (aggr_vreg->vreg[i].set_sleep) {
-			for (j = 0; j < max_reg_index; j++)
-				req_sleep->reg[j] = max(req_sleep->reg[j],
-						aggr_vreg->vreg[i].req.reg[j]);
+			for (j = 0; j < max_reg_index; j++) {
+				u32 val = (arc_disabled && j == RPMH_REGULATOR_REG_ARC_LEVEL) ?
+					  0 : aggr_vreg->vreg[i].req.reg[j];
+				req_sleep->reg[j] = max(req_sleep->reg[j], val);
+			}
 			req_sleep->valid |= aggr_vreg->vreg[i].req.valid;
 		}
 	}
