@@ -286,14 +286,10 @@ done:
 }
 
 /* PM8008 LDO Regulator callbacks */
-static int pm8008_regulator_get_voltage(struct regulator_dev *rdev)
+static int _pm8008_regulator_get_voltage(struct pm8008_regulator *pm8008_reg)
 {
-	struct pm8008_regulator *pm8008_reg = rdev_get_drvdata(rdev);
 	u8 vset_raw[2];
 	int rc;
-
-	if (READ_ONCE(pm8008_reg->chip->suspended))
-		return pm8008_reg->uv;
 
 	rc = pm8008_read(pm8008_reg->regmap,
 			LDO_VSET_LB_REG(pm8008_reg->base),
@@ -307,6 +303,19 @@ static int pm8008_regulator_get_voltage(struct regulator_dev *rdev)
 	pm8008_debug(pm8008_reg, "VSET read [%x][%x]\n",
 			vset_raw[1], vset_raw[0]);
 	return (vset_raw[1] << 8 | vset_raw[0]) * 1000;
+}
+
+/*
+ * Return cached voltage/enable/mode from regulator_ops getters instead of
+ * issuing I2C transfers while regulator_lock_dependent() is held (e.g.
+ * regulator_summary). Otherwise runtime-resuming geni_i2c -> clk_vdd_prepare
+ * -> regulator_set_voltage re-enters regulator_lock_dependent() and deadlocks.
+ */
+static int pm8008_regulator_get_voltage(struct regulator_dev *rdev)
+{
+	struct pm8008_regulator *pm8008_reg = rdev_get_drvdata(rdev);
+
+	return pm8008_reg->uv;
 }
 
 static int _pm8008_regulator_is_enabled(struct pm8008_regulator *pm8008_reg)
@@ -328,10 +337,7 @@ static int pm8008_regulator_is_enabled(struct regulator_dev *rdev)
 {
 	struct pm8008_regulator *pm8008_reg = rdev_get_drvdata(rdev);
 
-	if (READ_ONCE(pm8008_reg->chip->suspended))
-		return pm8008_reg->chip_enabled;
-
-	return _pm8008_regulator_is_enabled(pm8008_reg);
+	return pm8008_reg->chip_enabled;
 }
 
 static int pm8008_regulator_enable(struct regulator_dev *rdev)
@@ -529,14 +535,10 @@ static int pm8008_regulator_set_mode(struct regulator_dev *rdev,
 	return rc;
 }
 
-static unsigned int pm8008_regulator_get_mode(struct regulator_dev *rdev)
+static int _pm8008_regulator_get_mode(struct pm8008_regulator *pm8008_reg)
 {
-	struct pm8008_regulator *pm8008_reg = rdev_get_drvdata(rdev);
 	int rc;
 	u8 reg;
-
-	if (READ_ONCE(pm8008_reg->chip->suspended))
-		return pm8008_reg->mode;
 
 	rc = pm8008_read(pm8008_reg->regmap,
 			LDO_STATUS1_REG(pm8008_reg->base), &reg, 1);
@@ -547,6 +549,13 @@ static unsigned int pm8008_regulator_get_mode(struct regulator_dev *rdev)
 
 	return ((reg & MODE_STATE_MASK) == MODE_STATE_NPM)
 			? REGULATOR_MODE_NORMAL : REGULATOR_MODE_IDLE;
+}
+
+static unsigned int pm8008_regulator_get_mode(struct regulator_dev *rdev)
+{
+	struct pm8008_regulator *pm8008_reg = rdev_get_drvdata(rdev);
+
+	return pm8008_reg->mode;
 }
 
 static int pm8008_regulator_set_load(struct regulator_dev *rdev, int load_uA)
@@ -797,6 +806,16 @@ static int pm8008_register_ldo(struct pm8008_regulator *pm8008_reg,
 			return rc;
 	}
 
+	rc = _pm8008_regulator_get_voltage(pm8008_reg);
+	if (rc < 0)
+		return rc;
+	pm8008_reg->uv = rc;
+
+	rc = _pm8008_regulator_get_mode(pm8008_reg);
+	if (rc < 0)
+		return rc;
+	pm8008_reg->mode = rc;
+
 	pm8008_reg->rdev = devm_regulator_register(dev, &pm8008_reg->rdesc,
 						&reg_config);
 	if (IS_ERR(pm8008_reg->rdev)) {
@@ -805,9 +824,6 @@ static int pm8008_register_ldo(struct pm8008_regulator *pm8008_reg,
 				pm8008_reg->rdesc.name, rc);
 		return rc;
 	}
-
-	pm8008_reg->uv = pm8008_regulator_get_voltage(pm8008_reg->rdev);
-	pm8008_reg->mode = pm8008_regulator_get_mode(pm8008_reg->rdev);
 
 	if (pm8008_reg->enable_ocp_broadcast) {
 		pm8008_reg->nb.notifier_call = pm8008_ldo_cb;
