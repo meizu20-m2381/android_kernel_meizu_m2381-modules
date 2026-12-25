@@ -650,6 +650,16 @@ static irqreturn_t tsens_irq_thread(int irq, void *data)
 			continue;
 		if (!tsens_threshold_violated(priv, hw_id, &d))
 			continue;
+		if (READ_ONCE(s->disabled)) {
+			unsigned long flags;
+			u32 irq_hw_id = tsens_version(priv) < VER_0_1 ? 0 : hw_id;
+
+			spin_lock_irqsave(&priv->ul_lock, flags);
+			tsens_set_interrupt(priv, irq_hw_id, LOWER, false);
+			tsens_set_interrupt(priv, irq_hw_id, UPPER, false);
+			spin_unlock_irqrestore(&priv->ul_lock, flags);
+			continue;
+		}
 
 		thermal_zone_device_update(s->tzd, THERMAL_EVENT_UNSPECIFIED);
 
@@ -1172,9 +1182,29 @@ static const struct of_device_id tsens_table[] = {
 };
 MODULE_DEVICE_TABLE(of, tsens_table);
 
+static int tsens_change_mode(struct thermal_zone_device *tz,
+			     enum thermal_device_mode mode)
+{
+	struct tsens_sensor *s = thermal_zone_device_priv(tz);
+	struct tsens_priv *priv = s->priv;
+	u32 hw_id = tsens_version(priv) < VER_0_1 ? 0 : s->hw_id;
+	unsigned long flags;
+
+	WRITE_ONCE(s->disabled, mode == THERMAL_DEVICE_DISABLED);
+	if (mode == THERMAL_DEVICE_DISABLED) {
+		spin_lock_irqsave(&priv->ul_lock, flags);
+		tsens_set_interrupt(priv, hw_id, LOWER, false);
+		tsens_set_interrupt(priv, hw_id, UPPER, false);
+		spin_unlock_irqrestore(&priv->ul_lock, flags);
+	}
+
+	return 0;
+}
+
 static const struct thermal_zone_device_ops tsens_of_ops = {
 	.get_temp = tsens_get_temp,
 	.set_trips = tsens_set_trips,
+	.change_mode = tsens_change_mode,
 };
 
 static int tsens_register_irq(struct tsens_priv *priv, char *irqname,
